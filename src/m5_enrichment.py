@@ -15,6 +15,31 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import OPENAI_API_KEY, make_openai_client, chat_model
 
 
+def _parse_json_lenient(raw: str) -> dict:
+    """Parse JSON from LLM response. Strips ```json fences, finds first {...}.
+
+    Returns {} on failure (caller treats as 'skip enrichment for this chunk').
+    """
+    import json as _json
+    import re
+    if not raw:
+        return {}
+    s = raw.strip()
+    # Strip markdown code fences
+    fence = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", s, re.DOTALL)
+    if fence:
+        s = fence.group(1)
+    else:
+        # Find first {...} block
+        m = re.search(r"\{.*\}", s, re.DOTALL)
+        if m:
+            s = m.group(0)
+    try:
+        return _json.loads(s)
+    except Exception:
+        return {}
+
+
 @dataclass
 class EnrichedChunk:
     """Chunk đã được làm giàu."""
@@ -122,7 +147,6 @@ def extract_metadata(text: str) -> dict:
     """
     if OPENAI_API_KEY:
         try:
-            import json as _json
             client = make_openai_client()
             resp = client.chat.completions.create(
                 model=chat_model(),
@@ -132,7 +156,7 @@ def extract_metadata(text: str) -> dict:
                 ],
                 max_tokens=150,
             )
-            return _json.loads(resp.choices[0].message.content)
+            return _parse_json_lenient(resp.choices[0].message.content)
         except Exception as e:
             print(f"  ⚠️  OpenAI metadata failed: {e}")
 
@@ -149,7 +173,6 @@ def _enrich_single_call(text: str, source: str) -> dict:
     """
     if OPENAI_API_KEY:
         try:
-            import json as _json
             client = make_openai_client()
             resp = client.chat.completions.create(
                 model=chat_model(),
@@ -163,9 +186,8 @@ def _enrich_single_call(text: str, source: str) -> dict:
 }"""},
                     {"role": "user", "content": f"Tài liệu: {source}\n\nĐoạn văn:\n{text}"},
                 ],
-                max_tokens=400,
             )
-            return _json.loads(resp.choices[0].message.content)
+            return _parse_json_lenient(resp.choices[0].message.content)
         except Exception as e:
             print(f"  ⚠️  Enrichment API failed: {e}")
     return {}
