@@ -8,6 +8,11 @@ load_dotenv()
 # --- API Keys ---
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 
+# --- OpenAI client (LiteLLM/proxy-friendly) ---
+# Override via .env to route to a local proxy or different model.
+OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "")  # "" = official OpenAI
+OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+
 # --- Qdrant ---
 QDRANT_HOST = "localhost"
 QDRANT_PORT = 6333
@@ -32,3 +37,21 @@ RERANK_TOP_K = 3
 # --- Paths ---
 DATA_DIR = os.path.join(os.path.dirname(__file__), "data")
 TEST_SET_PATH = os.path.join(os.path.dirname(__file__), "test_set.json")
+
+
+def make_openai_client():
+    """Single source of truth for OpenAI client construction.
+
+    Honors OPENAI_BASE_URL (empty = default OpenAI endpoint) and OPENAI_MODEL.
+    Use this everywhere — never instantiate openai.OpenAI() directly.
+    """
+    from openai import OpenAI
+    kwargs = {}
+    if OPENAI_BASE_URL:
+        kwargs["base_url"] = OPENAI_BASE_URL
+    return OpenAI(**kwargs)
+
+
+def chat_model() -> str:
+    """Return the chat model name (from OPENAI_MODEL)."""
+    return OPENAI_MODEL
